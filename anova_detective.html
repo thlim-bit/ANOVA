@@ -1,0 +1,1973 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ANOVA Detective: The Variance Lab</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
+    <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            background-color: #0b1120;
+            color: #f1f5f9;
+            overflow-x: hidden;
+        }
+        .mono {
+            font-family: 'JetBrains Mono', monospace;
+        }
+        .glass-panel {
+            background: rgba(15, 23, 42, 0.88);
+            backdrop-filter: blur(12px);
+            border: 1px solid rgba(148, 163, 184, 0.16);
+            border-radius: 1.25rem;
+            box-shadow: 0 20px 45px -15px rgba(0, 0, 0, 0.65);
+        }
+        .excel-table {
+            border-collapse: collapse;
+            width: 100%;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.78rem;
+            background: #ffffff;
+            color: #0f172a;
+        }
+        .excel-table th, .excel-table td {
+            border: 1px solid #cbd5e1;
+            padding: 0.4rem 0.55rem;
+        }
+        .excel-title {
+            background: #e2e8f0;
+            font-weight: 700;
+            font-family: 'Inter', sans-serif;
+            color: #0f172a;
+        }
+        .excel-header {
+            background: #f1f5f9;
+            font-weight: 700;
+            font-style: italic;
+            color: #1e293b;
+            border-bottom: 2px solid #334155 !important;
+        }
+        .excel-total td {
+            border-top: 2px solid #334155 !important;
+            border-bottom: 2px double #334155 !important;
+            font-weight: 700;
+            background: #f8fafc;
+        }
+        .excel-missing {
+            background: #fef08a !important;
+            color: #991b1b !important;
+            font-weight: 800;
+            text-align: center;
+        }
+        .ftable-grid {
+            border-collapse: collapse;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.72rem;
+        }
+        .ftable-grid th, .ftable-grid td {
+            border: 1px solid #334155;
+            padding: 0.25rem 0.42rem;
+            text-align: center;
+        }
+        .ftable-cell-btn {
+            cursor: pointer;
+            transition: background 0.15s ease, color 0.15s ease;
+        }
+        .ftable-cell-btn:hover {
+            background: rgba(34, 211, 238, 0.25);
+            color: #ffffff;
+        }
+        .ftable-selected {
+            background: #10b981 !important;
+            color: #06281e !important;
+            font-weight: 800;
+            outline: 2px solid #6ee7b7;
+        }
+        .game-btn {
+            transition: all 0.16s ease;
+            border-radius: 0.85rem;
+            font-weight: 700;
+            cursor: pointer;
+        }
+        .game-btn:hover:not(:disabled) {
+            transform: translateY(-2px);
+            filter: brightness(1.08);
+        }
+        .game-btn:active:not(:disabled) {
+            transform: translateY(1px);
+        }
+        .game-btn:disabled {
+            opacity: 0.45;
+            cursor: not-allowed;
+        }
+        @keyframes shake {
+            0%, 100% { transform: translateX(0); }
+            25% { transform: translateX(-6px); }
+            75% { transform: translateX(6px); }
+        }
+        .shake {
+            animation: shake 0.3s ease-in-out;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col selection:bg-cyan-500 selection:text-slate-950">
+
+    <!-- TOP HUD BAR -->
+    <header class="w-full border-b border-slate-800/80 bg-slate-950/75 backdrop-blur-md sticky top-0 z-30">
+        <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-400 via-indigo-500 to-amber-400 flex items-center justify-center shadow-lg shadow-cyan-500/20">
+                    <svg class="w-6 h-6 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 3v18h18M7 14l3-4 3 3 4-6" />
+                    </svg>
+                </div>
+                <div>
+                    <h1 class="text-lg sm:text-xl font-extrabold tracking-tight bg-gradient-to-r from-cyan-300 via-white to-amber-300 bg-clip-text text-transparent">
+                        ANOVA Detective
+                    </h1>
+                    <p class="text-xs text-slate-400">Hypothesis Test Selection, Concepts &amp; Excel ANOVA Lab</p>
+                </div>
+            </div>
+
+            <!-- Mode Switcher & Reference Buttons -->
+            <div class="flex flex-wrap items-center gap-2 bg-slate-900/90 p-1.5 rounded-xl border border-slate-800">
+                <button type="button" id="btn-mode-campaign" onclick="switchMode('campaign')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-cyan-500 text-slate-950 shadow cursor-pointer">
+                    Question Sets
+                </button>
+                <button type="button" id="btn-mode-sandbox" onclick="switchMode('sandbox')" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:text-white cursor-pointer">
+                    Variance Sandbox
+                </button>
+                <button type="button" id="btn-open-ftable" onclick="openFTableModal()" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-amber-400/15 text-amber-300 border border-amber-400/40 hover:bg-amber-400/25 cursor-pointer flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 10h18M3 14h18M10 3v18M14 3v18M5 3h14a2 2 0 012 2v14a2 2 0 01-2 2H5a2 2 0 01-2-2V5a2 2 0 012-2z" />
+                    </svg>
+                    F-Distribution Table
+                </button>
+                <button type="button" id="btn-open-formulas" onclick="openFormulaModal()" class="px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-indigo-500/20 text-indigo-300 border border-indigo-400/40 hover:bg-indigo-500/30 cursor-pointer flex items-center gap-1.5">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4.75 6.75h14.5m-14.5 5.25h14.5m-14.5 5.25h9.5" />
+                    </svg>
+                    Statistics Formulas
+                </button>
+            </div>
+
+            <!-- Score & Level Stats -->
+            <div class="flex items-center gap-3 sm:gap-5 text-xs sm:text-sm">
+                <div class="bg-slate-900/90 border border-slate-800 px-3 py-1.5 rounded-xl">
+                    <span class="text-slate-400 mr-1.5">Question</span>
+                    <span id="hud-level" class="mono font-bold text-cyan-300">1/10</span>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 px-3 py-1.5 rounded-xl">
+                    <span class="text-slate-400 mr-1.5">Streak</span>
+                    <span id="hud-streak" class="mono font-bold text-amber-300">0</span>
+                </div>
+                <div class="bg-slate-900/90 border border-slate-800 px-3 py-1.5 rounded-xl">
+                    <span class="text-slate-400 mr-1.5">Score</span>
+                    <span id="hud-score" class="mono font-bold text-emerald-400">0</span>
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 py-6">
+
+        <!-- ========================================================= -->
+        <!-- CAMPAIGN MODE (4 TEST SELECTION + 3 BASIC + 3 DATA CASES) -->
+        <!-- ========================================================= -->
+        <section id="campaign-view" class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+
+            <!-- LEFT COLUMN: SCENARIO, RAW DATA & EXCEL OUTPUT -->
+            <div class="lg:col-span-7 space-y-5">
+                <div class="glass-panel p-5 sm:p-6">
+                    <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
+                        <span id="case-badge" class="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">
+                            Test Selection 1 of 4
+                        </span>
+                        <span id="case-alpha-pill" class="px-3 py-1 rounded-full text-xs font-bold bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
+                            Significance: $\alpha = 0.05$
+                        </span>
+                    </div>
+
+                    <h2 id="case-title" class="text-xl sm:text-2xl font-extrabold text-white mb-2"></h2>
+                    <p id="case-desc" class="text-slate-300 text-sm sm:text-base leading-relaxed mb-3"></p>
+                    <p id="case-prompt" class="text-cyan-200 font-medium text-sm sm:text-base leading-relaxed bg-slate-900/80 border border-slate-800 rounded-xl p-3.5"></p>
+
+                    <!-- Raw Sample Data Table (shown on data-driven questions) -->
+                    <div id="raw-data-container" class="mt-4 overflow-x-auto hidden">
+                        <div class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-1.5">Recorded Sample Data</div>
+                        <table id="raw-data-table" class="w-full text-left border-collapse rounded-xl overflow-hidden text-xs sm:text-sm mono bg-slate-900"></table>
+                    </div>
+
+                    <!-- Excel Single-Factor ANOVA Output (shown on data-driven questions) -->
+                    <div id="excel-output-container" class="mt-5 space-y-4 overflow-x-auto hidden">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs font-bold uppercase tracking-wider text-emerald-300">Excel Output: Anova: Single Factor</span>
+                            <span class="text-[11px] text-slate-400">Yellow cells (A, B, C) require your solution</span>
+                        </div>
+                        <table id="excel-summary-table" class="excel-table rounded-lg overflow-hidden"></table>
+                        <table id="excel-anova-table" class="excel-table rounded-lg overflow-hidden"></table>
+                    </div>
+
+                    <!-- Key ANOVA Formulas Reference Strip -->
+                    <div id="formula-strip" class="hidden mt-5 pt-4 border-t border-slate-800/80 grid grid-cols-1 sm:grid-cols-3 gap-2.5 text-xs text-slate-300">
+                        <div class="bg-slate-900/70 border border-slate-800/90 rounded-xl p-2.5 text-center">
+                            <div class="text-[11px] text-slate-400 mb-1">Degrees of Freedom</div>
+                            <div class="math-formula">$df_1 = k - 1,\quad df_2 = N - k$</div>
+                        </div>
+                        <div class="bg-slate-900/70 border border-slate-800/90 rounded-xl p-2.5 text-center">
+                            <div class="text-[11px] text-slate-400 mb-1">Mean Squares</div>
+                            <div class="math-formula">$MST = \frac{SST}{df_1},\quad MSE = \frac{SSE}{df_2}$</div>
+                        </div>
+                        <div class="bg-slate-900/70 border border-slate-800/90 rounded-xl p-2.5 text-center">
+                            <div class="text-[11px] text-slate-400 mb-1">Test Statistic &amp; Rule</div>
+                            <div class="math-formula">$F = \frac{MST}{MSE}$</div>
+                            <div class="text-[11px] text-amber-300 mt-1 math-formula">Reject $H_0$ if $F \gt F_{\text{crit}}$</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- RIGHT COLUMN: INTERACTIVE WORKSTATION -->
+            <div class="lg:col-span-5 space-y-5">
+
+                <!-- CONCEPT / TEST-SELECTION WORKSTATION (Q1-Q7) -->
+                <div id="concept-workstation" class="glass-panel p-5 sm:p-6 space-y-4">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-base sm:text-lg font-extrabold text-white">Select the Best Answer</h3>
+                        <span class="text-xs mono px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30">Auto-Marked</span>
+                    </div>
+                    <div id="concept-options" class="space-y-2.5"></div>
+                </div>
+
+                <!-- EXCEL DATA WORKSTATION (Q8-Q10) -->
+                <div id="data-workstation" class="hidden space-y-4">
+
+                    <!-- Step 1: Solve Missing A, B, C -->
+                    <div id="step1-panel" class="glass-panel p-5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm sm:text-base font-extrabold text-white">Step 1: Solve Missing Values A, B, C</h3>
+                            <span id="step1-status" class="text-xs mono px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30">Pending</span>
+                        </div>
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+                            <div>
+                                <label id="label-input-a" for="input-a" class="block text-xs font-semibold text-amber-300 mb-1">A</label>
+                                <input id="input-a" type="number" step="any" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white mono text-sm focus:outline-none focus:border-cyan-400">
+                            </div>
+                            <div>
+                                <label id="label-input-b" for="input-b" class="block text-xs font-semibold text-amber-300 mb-1">B</label>
+                                <input id="input-b" type="number" step="any" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white mono text-sm focus:outline-none focus:border-cyan-400">
+                            </div>
+                            <div>
+                                <label id="label-input-c" for="input-c" class="block text-xs font-semibold text-amber-300 mb-1">C</label>
+                                <input id="input-c" type="number" step="any" class="w-full px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white mono text-sm focus:outline-none focus:border-cyan-400">
+                            </div>
+                        </div>
+                        <button type="button" id="btn-verify-abc" onclick="verifyABC()" class="game-btn w-full py-2.5 bg-cyan-500 text-slate-950 text-xs sm:text-sm">
+                            Verify A, B, C
+                        </button>
+                    </div>
+
+                    <!-- Step 2: Calculate Test Statistic F -->
+                    <div id="step2-panel" class="glass-panel p-5 space-y-3 opacity-50 pointer-events-none">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm sm:text-base font-extrabold text-white">Step 2: Calculate Test Statistic <span class="math-formula">$F$</span></h3>
+                            <span id="step2-status" class="text-xs mono px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400">Locked</span>
+                        </div>
+                        <div>
+                            <label for="f-calc-input" class="block text-xs text-slate-300 mb-1 math-formula">Compute $F = \frac{MST}{MSE}$ (to 2 decimal places):</label>
+                            <div class="flex gap-2">
+                                <input id="f-calc-input" type="number" step="any" class="flex-1 px-3 py-2 rounded-xl bg-slate-900 border border-slate-700 text-white mono text-sm focus:outline-none focus:border-cyan-400">
+                                <button type="button" id="btn-verify-f" onclick="verifyFStatistic()" class="game-btn px-4 py-2 bg-cyan-500 text-slate-950 text-xs sm:text-sm">
+                                    Verify F
+                                </button>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Step 3: Select Critical Value from F-Distribution Table -->
+                    <div id="step3-panel" class="glass-panel p-5 space-y-3 opacity-50 pointer-events-none">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm sm:text-base font-extrabold text-white">Step 3: Select <span class="math-formula">$F_{\text{crit}}$</span> from Table</h3>
+                            <span id="step3-status" class="text-xs mono px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400">Locked</span>
+                        </div>
+                        <p class="text-xs text-slate-300">Open the F-Distribution Table and click the critical value matching your numerator and denominator degrees of freedom.</p>
+                        <div class="flex flex-wrap items-center justify-between gap-2 bg-slate-900/90 border border-slate-800 rounded-xl p-3 text-xs">
+                            <div>
+                                <span class="text-slate-400">Selected: </span>
+                                <span id="fcrit-picked-display" class="text-slate-400">None</span>
+                                <input id="fcrit-input" type="hidden">
+                            </div>
+                            <button type="button" onclick="openCurrentCaseFTable()" class="game-btn px-3.5 py-1.5 bg-amber-400 text-slate-950 text-xs">
+                                Open F-Distribution Table
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Step 4: Hypothesis Decision & Conclusion -->
+                    <div id="step4-panel" class="glass-panel p-5 space-y-3 opacity-50 pointer-events-none">
+                        <div class="flex items-center justify-between">
+                            <h3 class="text-sm sm:text-base font-extrabold text-white">Step 4: Decision on <span class="math-formula">$H_0$</span> &amp; Conclusion</h3>
+                            <span id="step4-status" class="text-xs mono px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400">Locked</span>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2.5">
+                            <button type="button" id="btn-reject-h0" onclick="decideH0('reject')" class="game-btn py-2.5 px-3 bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/50 text-rose-200 text-xs sm:text-sm math-formula">
+                                Reject $H_0$
+                            </button>
+                            <button type="button" id="btn-accept-h0" onclick="decideH0('accept')" class="game-btn py-2.5 px-3 bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-500/50 text-emerald-200 text-xs sm:text-sm math-formula">
+                                Accept / Do Not Reject $H_0$
+                            </button>
+                        </div>
+
+                        <div id="conclusion-choices-box" class="hidden pt-2 border-t border-slate-800 space-y-2">
+                            <div class="text-xs font-bold text-amber-300">Select the best statistical conclusion:</div>
+                            <div id="conclusion-options" class="space-y-2"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- FEEDBACK & PROGRESSION CARD -->
+                <div id="feedback-box" class="glass-panel p-4 sm:p-5 border-l-4 border-l-cyan-400 space-y-3">
+                    <div class="text-xs font-bold uppercase tracking-wider text-slate-400">Lab Feedback</div>
+                    <p id="feedback-text" class="text-xs sm:text-sm text-slate-200 leading-relaxed">Select an option above to begin.</p>
+                    <div class="flex flex-wrap gap-2.5 pt-1">
+                        <button type="button" id="btn-next-case" onclick="nextCase()" class="hidden game-btn flex-1 py-2.5 px-4 bg-gradient-to-r from-cyan-400 to-emerald-400 text-slate-950 text-xs sm:text-sm shadow-lg">
+                            Next Question →
+                        </button>
+                        <button type="button" id="btn-retry-case" onclick="retryCurrentCase()" class="hidden game-btn py-2.5 px-4 bg-slate-800 text-slate-200 border border-slate-700 text-xs sm:text-sm">
+                            Retry Question
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ========================================================= -->
+        <!-- VARIANCE SANDBOX MODE (ALPHA = 0.05 & 0.01 ONLY)          -->
+        <!-- ========================================================= -->
+        <section id="sandbox-view" class="hidden max-w-4xl mx-auto">
+            <div class="glass-panel p-6 space-y-6">
+                <div class="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                        <h2 class="text-xl sm:text-2xl font-extrabold text-white">ANOVA Variance Sandbox</h2>
+                        <p class="text-sm text-slate-300">Adjust group separation, within-group spread, and sample size to explore <span class="math-formula">$F$</span> against <span class="math-formula">$F_{\text{crit}}$</span> at <span class="math-formula">$\alpha = 0.05$</span> or <span class="math-formula">$\alpha = 0.01$</span>.</p>
+                    </div>
+                    <div class="flex items-center gap-2 bg-slate-900 p-1 rounded-xl border border-slate-800">
+                        <button type="button" id="sb-alpha-05" onclick="setSandboxAlpha(0.05)" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950 cursor-pointer">
+                            α = 0.05
+                        </button>
+                        <button type="button" id="sb-alpha-01" onclick="setSandboxAlpha(0.01)" class="px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white cursor-pointer">
+                            α = 0.01
+                        </button>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-4">
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+                        <div class="flex justify-between text-xs font-bold mb-2">
+                            <span class="text-cyan-300">Between-Group Mean Gap</span>
+                            <span id="sb-gap-val" class="mono text-white">8</span>
+                        </div>
+                        <input id="sb-gap" type="range" min="0" max="25" step="1" value="8" oninput="updateSandbox()" class="w-full accent-cyan-400 cursor-pointer">
+                    </div>
+
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+                        <div class="flex justify-between text-xs font-bold mb-2">
+                            <span class="text-amber-300">Within-Group Spread</span>
+                            <span id="sb-spread-val" class="mono text-white">6</span>
+                        </div>
+                        <input id="sb-spread" type="range" min="1" max="20" step="1" value="6" oninput="updateSandbox()" class="w-full accent-amber-400 cursor-pointer">
+                    </div>
+
+                    <div class="bg-slate-900/80 border border-slate-800 rounded-xl p-4">
+                        <div class="flex justify-between text-xs font-bold mb-2">
+                            <span class="text-emerald-300">Sample Size per Group (n)</span>
+                            <span id="sb-n-val" class="mono text-white">6</span>
+                        </div>
+                        <input id="sb-n" type="range" min="3" max="15" step="1" value="6" oninput="updateSandbox()" class="w-full accent-emerald-400 cursor-pointer">
+                    </div>
+                </div>
+
+                <div id="sandbox-readout" class="grid grid-cols-2 sm:grid-cols-4 gap-3 bg-slate-950/80 border border-slate-800 rounded-2xl p-4 mono text-sm"></div>
+
+                <div id="sandbox-verdict" class="p-4 rounded-xl border text-sm font-semibold"></div>
+            </div>
+        </section>
+    </main>
+
+    <!-- ========================================================= -->
+    <!-- F-DISTRIBUTION TABLE MODAL (ALPHA = 0.05 & ALPHA = 0.01)  -->
+    <!-- ========================================================= -->
+    <div id="ftable-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="glass-panel max-w-5xl w-full max-h-[90vh] flex flex-col overflow-hidden border border-slate-700">
+            <div class="p-4 sm:p-5 border-b border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-lg font-extrabold text-white">Critical Values of the <span class="math-formula">$F$</span>-Distribution (Right Tail)</h3>
+                    <p id="ftable-desc" class="text-xs text-slate-300 mt-0.5"></p>
+                </div>
+                <div class="flex items-center gap-2">
+                    <button type="button" id="ftable-tab-05" onclick="switchFTableTab(0.05)" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950 cursor-pointer">
+                        α = 0.05 Table
+                    </button>
+                    <button type="button" id="ftable-tab-01" onclick="switchFTableTab(0.01)" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer">
+                        α = 0.01 Table
+                    </button>
+                    <button type="button" onclick="closeFTableModal()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30 cursor-pointer">
+                        Close ✕
+                    </button>
+                </div>
+            </div>
+            <div class="px-4 py-2 bg-slate-900/90 border-b border-slate-800 text-[11px] text-slate-400 flex flex-wrap justify-between gap-2">
+                <span>Columns: <strong class="text-amber-300">Degrees of freedom for numerator ($df_1$)</strong></span>
+                <span>Rows: <strong class="text-cyan-300">Degrees of freedom for denominator ($df_2$)</strong></span>
+            </div>
+            <div id="ftable-container" class="p-4 overflow-auto flex-1"></div>
+        </div>
+    </div>
+
+    <!-- ========================================================= -->
+    <!-- STATISTICS FORMULAS MODAL                                 -->
+    <!-- ========================================================= -->
+    <div id="formula-modal" class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-950/80 backdrop-blur-sm p-4">
+        <div class="glass-panel max-w-2xl w-full max-h-[88vh] flex flex-col overflow-hidden border border-slate-700">
+            <div class="p-4 sm:p-5 border-b border-slate-800 flex items-center justify-between gap-3">
+                <div>
+                    <h3 class="text-lg font-extrabold text-white">Statistics Formula Sheet</h3>
+                    <p class="text-xs text-slate-400">Sample average, sample variance, and One-Way ANOVA equations</p>
+                </div>
+                <button type="button" onclick="closeFormulaModal()" class="px-3 py-1.5 rounded-lg text-xs font-bold bg-rose-500/20 text-rose-300 border border-rose-500/40 hover:bg-rose-500/30 cursor-pointer">
+                    Close ✕
+                </button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-4 text-sm text-slate-200">
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                    <div class="text-xs font-bold uppercase tracking-wider text-cyan-300">1. Sample Average (Mean)</div>
+                    <div class="math-formula text-base">$$\bar{x}_j = \frac{\sum_{i=1}^{n_j} x_{ij}}{n_j}$$</div>
+                    <p class="text-xs text-slate-400">Sum all observations in group $j$ and divide by the group count $n_j$.</p>
+                </div>
+
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                    <div class="text-xs font-bold uppercase tracking-wider text-amber-300">2. Sample Variance</div>
+                    <div class="math-formula text-base">$$s_j^2 = \frac{\sum_{i=1}^{n_j} (x_{ij} - \bar{x}_j)^2}{n_j - 1}$$</div>
+                    <p class="text-xs text-slate-400">Note that $SSE = \sum_{j=1}^{k} (n_j - 1)s_j^2$, and $SS_{\text{Total}} = SST + SSE$.</p>
+                </div>
+
+                <div class="bg-slate-900/90 border border-slate-800 rounded-xl p-4 space-y-1.5">
+                    <div class="text-xs font-bold uppercase tracking-wider text-emerald-300">3. Degrees of Freedom, Mean Squares &amp; F-Statistic</div>
+                    <div class="math-formula text-sm">$$df_1 = k - 1, \quad df_2 = N - k, \quad df_{\text{Total}} = N - 1$$</div>
+                    <div class="math-formula text-sm">$$MST = \frac{SST}{df_1}, \quad MSE = \frac{SSE}{df_2}, \quad F = \frac{MST}{MSE}$$</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // =========================================================
+        // RANDOMIZATION UTILITIES FOR UNIQUE ATTEMPTS
+        // =========================================================
+        function randInt(min, max) {
+            return Math.floor(Math.random() * (max - min + 1)) + min;
+        }
+
+        function pickRandom(arr) {
+            return arr[Math.floor(Math.random() * arr.length)];
+        }
+
+        function shuffleArray(arr) {
+            const copy = [...arr];
+            for (let i = copy.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [copy[i], copy[j]] = [copy[j], copy[i]];
+            }
+            return copy;
+        }
+
+        function roundTo(val, decimals = 4) {
+            const factor = Math.pow(10, decimals);
+            return Math.round((val + Number.EPSILON) * factor) / factor;
+        }
+
+        // =========================================================
+        // MATH RENDERING HELPER (KATEX)
+        // =========================================================
+        function renderMath(rootEl) {
+            if (!rootEl || typeof katex === 'undefined') return;
+            const targets = rootEl.querySelectorAll('.math-formula, #case-alpha-pill, #case-title, #case-desc, #case-prompt, #feedback-text');
+            targets.forEach(el => {
+                if (el.id === 'concept-options' || el.id === 'conclusion-options') return;
+                if (el.dataset.rawMath === undefined) {
+                    el.dataset.rawMath = el.innerHTML;
+                }
+                let html = el.dataset.rawMath;
+                html = html.replace(/\$\$([\s\S]+?)\$\$/g, (_, expr) => {
+                    const cleanExpr = expr.replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+                    try {
+                        return katex.renderToString(cleanExpr.trim(), { displayMode: true, throwOnError: false });
+                    } catch (e) {
+                        return expr;
+                    }
+                });
+                html = html.replace(/\$([^$\n]+?)\$/g, (_, expr) => {
+                    const cleanExpr = expr.replace(/&gt;/g, '>').replace(/&lt;/g, '<').replace(/&amp;/g, '&');
+                    try {
+                        return katex.renderToString(cleanExpr.trim(), { displayMode: false, throwOnError: false });
+                    } catch (e) {
+                        return expr;
+                    }
+                });
+                el.innerHTML = html;
+            });
+        }
+
+        // =========================================================
+        // F-DISTRIBUTION CRITICAL VALUE TABLES (ALPHA = 0.05 & 0.01)
+        // =========================================================
+        const F_DF1_COLS = [1, 2, 3, 4, 5, 6, 8, 10, 12, 20];
+        const F_DF2_ROWS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 24, 30];
+
+        const F_TABLES = {
+            0.05: {
+                1:  [161.45, 199.50, 215.71, 224.58, 230.16, 233.99, 238.88, 241.88, 243.91, 248.01],
+                2:  [18.51,  19.00,  19.16,  19.25,  19.30,  19.33,  19.37,  19.40,  19.41,  19.45],
+                3:  [10.13,  9.55,   9.28,   9.12,   9.01,   8.94,   8.85,   8.79,   8.74,   8.66],
+                4:  [7.71,   6.94,   6.59,   6.39,   6.26,   6.16,   6.04,   5.96,   5.91,   5.80],
+                5:  [6.61,   5.79,   5.41,   5.19,   5.05,   4.95,   4.82,   4.74,   4.68,   4.56],
+                6:  [5.99,   5.14,   4.76,   4.53,   4.39,   4.28,   4.15,   4.06,   4.00,   3.87],
+                7:  [5.59,   4.74,   4.35,   4.12,   3.97,   3.87,   3.73,   3.64,   3.57,   3.44],
+                8:  [5.32,   4.46,   4.07,   3.84,   3.69,   3.58,   3.44,   3.35,   3.28,   3.15],
+                9:  [5.12,   4.26,   3.86,   3.63,   3.48,   3.37,   3.23,   3.14,   3.07,   2.94],
+                10: [4.96,   4.10,   3.71,   3.48,   3.33,   3.22,   3.07,   2.98,   2.91,   2.77],
+                11: [4.84,   3.98,   3.59,   3.36,   3.20,   3.09,   2.95,   2.85,   2.79,   2.65],
+                12: [4.75,   3.89,   3.49,   3.26,   3.11,   3.00,   2.85,   2.75,   2.69,   2.54],
+                13: [4.67,   3.81,   3.41,   3.18,   3.03,   2.92,   2.77,   2.67,   2.60,   2.46],
+                14: [4.60,   3.74,   3.34,   3.11,   2.96,   2.85,   2.70,   2.60,   2.53,   2.39],
+                15: [4.54,   3.68,   3.29,   3.06,   2.90,   2.79,   2.64,   2.54,   2.48,   2.33],
+                16: [4.49,   3.63,   3.24,   3.01,   2.85,   2.74,   2.59,   2.49,   2.42,   2.28],
+                17: [4.45,   3.59,   3.20,   2.96,   2.81,   2.70,   2.55,   2.45,   2.38,   2.23],
+                18: [4.41,   3.55,   3.16,   2.93,   2.77,   2.66,   2.51,   2.41,   2.34,   2.19],
+                20: [4.35,   3.49,   3.10,   2.87,   2.71,   2.60,   2.45,   2.35,   2.28,   2.12],
+                24: [4.26,   3.40,   3.01,   2.78,   2.62,   2.51,   2.36,   2.25,   2.18,   2.03],
+                30: [4.17,   3.32,   2.92,   2.69,   2.53,   2.42,   2.27,   2.16,   2.09,   1.93]
+            },
+            0.01: {
+                1:  [4052.18, 4999.50, 5403.35, 5624.58, 5763.65, 5858.99, 5981.07, 6055.85, 6106.32, 6208.73],
+                2:  [98.50,   99.00,   99.17,   99.25,   99.30,   99.33,   99.37,   99.40,   99.42,   99.45],
+                3:  [34.12,   30.82,   29.46,   28.71,   28.24,   27.91,   27.49,   27.23,   27.05,   26.69],
+                4:  [21.20,   18.00,   16.69,   15.98,   15.52,   15.21,   14.80,   14.55,   14.37,   14.02],
+                5:  [16.26,   13.27,   12.06,   11.39,   10.97,   10.67,   10.29,   10.05,   9.89,    9.55],
+                6:  [13.75,   10.92,   9.78,    9.15,    8.75,    8.47,    8.10,    7.87,    7.72,    7.40],
+                7:  [12.25,   9.55,    8.45,    7.85,    7.46,    7.19,    6.84,    6.62,    6.47,    6.16],
+                8:  [11.26,   8.65,    7.59,    7.01,    6.63,    6.37,    6.03,    5.81,    5.67,    5.36],
+                9:  [10.56,   8.02,    6.99,    6.42,    6.06,    5.80,    5.47,    5.26,    5.11,    4.81],
+                10: [10.04,   7.56,    6.55,    5.99,    5.64,    5.39,    5.06,    4.85,    4.71,    4.41],
+                11: [9.65,    7.21,    6.22,    5.67,    5.32,    5.07,    4.74,    4.54,    4.40,    4.10],
+                12: [9.33,    6.93,    5.95,    5.41,    5.06,    4.82,    4.50,    4.30,    4.16,    3.86],
+                13: [9.07,    6.70,    5.74,    5.21,    4.86,    4.62,    4.30,    4.10,    3.96,    3.66],
+                14: [8.86,    6.51,    5.56,    5.04,    4.69,    4.46,    4.14,    3.94,    3.80,    3.51],
+                15: [8.68,    6.36,    5.42,    4.89,    4.56,    4.32,    4.00,    3.80,    3.67,    3.37],
+                16: [8.53,    6.23,    5.29,    4.77,    4.44,    4.20,    3.89,    3.69,    3.55,    3.26],
+                17: [8.40,    6.11,    5.18,    4.67,    4.34,    4.10,    3.79,    3.59,    3.46,    3.16],
+                18: [8.29,    6.01,    5.09,    4.58,    4.25,    4.01,    3.71,    3.51,    3.37,    3.08],
+                20: [8.10,    5.85,    4.94,    4.43,    4.10,    3.87,    3.56,    3.37,    3.23,    2.94],
+                24: [7.82,    5.61,    4.72,    4.22,    3.90,    3.67,    3.36,    3.17,    3.03,    2.74],
+                30: [7.56,    5.39,    4.51,    4.02,    3.70,    3.47,    3.17,    2.98,    2.84,    2.55]
+            }
+        };
+
+        function getFCritical(alpha, df1, df2) {
+            const table = F_TABLES[alpha] || F_TABLES[0.05];
+            let colIdx = F_DF1_COLS.indexOf(df1);
+            if (colIdx === -1) {
+                colIdx = F_DF1_COLS.reduce((best, val, idx) =>
+                    Math.abs(val - df1) < Math.abs(F_DF1_COLS[best] - df1) ? idx : best, 0);
+            }
+            const rowKey = F_DF2_ROWS.reduce((best, val) =>
+                Math.abs(val - df2) < Math.abs(best - df2) ? val : best, 1);
+            return table[rowKey][colIdx];
+        }
+
+        // =========================================================
+        // DYNAMIC QUESTION GENERATOR (UNIQUE PER ATTEMPT)
+        //   Q1-Q4: Hypothesis Test Selection (z, t, chi-square, ANOVA)
+        //   Q5-Q7: Basic ANOVA Concepts (Randomized & Shuffled)
+        //   Q8-Q10: Excel Partial Output & Full Hypothesis Testing
+        // =========================================================
+        let CASES = [];
+
+        function buildConceptQuestion(id, badge, alphaLabel, title, desc, prompt, optionSpecs) {
+            const shuffled = shuffleArray(optionSpecs);
+            const correctIdx = shuffled.findIndex(o => o.correct);
+            return {
+                id,
+                isConcept: true,
+                badge,
+                alphaLabel,
+                title,
+                desc,
+                prompt,
+                options: shuffled.map(o => o.text),
+                correctIdx,
+                wrongFeedback: shuffled[correctIdx].wrongFeedback,
+                correctFeedback: shuffled[correctIdx].correctFeedback
+            };
+        }
+
+        function generateTestSelectionCases() {
+            const zScenarios = [
+                () => {
+                    const n = randInt(40, 80);
+                    const mu0 = randInt(325, 340);
+                    const sigma = roundTo(randInt(30, 55) / 10, 1);
+                    return {
+                        title: "Beverage Can Filling Volume",
+                        desc: "Before running ANOVA, a researcher must identify which hypothesis test fits the study design.",
+                        prompt: `A quality engineer tests whether the mean filling volume of a soda can equals $${mu0}\\text{ mL}$ using a sample of $n = ${n}$ cans, knowing from long-term machine specifications that the population standard deviation is $\\sigma = ${sigma}\\text{ mL}$. Which test should be used?`
+                    };
+                },
+                () => {
+                    const n = randInt(45, 90);
+                    const mu0 = randInt(495, 510);
+                    const sigma = roundTo(randInt(45, 80) / 10, 1);
+                    return {
+                        title: "Cereal Box Net Weight Audit",
+                        desc: "Identify the appropriate hypothesis test based on the number of groups and known parameters.",
+                        prompt: `A food inspector checks whether the mean net weight of cereal boxes differs from $${mu0}\\text{ g}$ across $n = ${n}$ boxes. Historical factory records establish a known population standard deviation of $\\sigma = ${sigma}\\text{ g}$. Which test should be used?`
+                    };
+                },
+                () => {
+                    const n = randInt(50, 100);
+                    const mu0 = randInt(98, 105);
+                    const sigma = roundTo(randInt(18, 35) / 10, 1);
+                    return {
+                        title: "Steel Rod Tensile Strength Check",
+                        desc: "Select the statistical procedure suited for a single population parameter with known dispersion.",
+                        prompt: `A civil engineer tests whether the mean tensile strength of steel rods exceeds $${mu0}\\text{ MPa}$ from a sample of $n = ${n}$ rods, where the population standard deviation is known to be $\\sigma = ${sigma}\\text{ MPa}$. Which test applies?`
+                    };
+                }
+            ];
+
+            const tScenarios = [
+                () => {
+                    const n = randInt(14, 24);
+                    const mu0 = randInt(40, 52);
+                    const xbar = roundTo(mu0 - randInt(25, 45) / 10, 1);
+                    const s = roundTo(randInt(45, 75) / 10, 1);
+                    return {
+                        title: "Athlete Daily Sugar Intake",
+                        desc: "Consider a scenario where only sample spread is available for a single group.",
+                        prompt: `A nutritionist records the daily sugar intake of $n = ${n}$ college athletes to test whether the population mean differs from $${mu0}\\text{ g}$. Only the sample mean $\\bar{x} = ${xbar}\\text{ g}$ and sample standard deviation $s = ${s}\\text{ g}$ are known. Which test is appropriate?`
+                    };
+                },
+                () => {
+                    const n = randInt(12, 22);
+                    const mu0 = randInt(22, 30);
+                    const xbar = roundTo(mu0 + randInt(18, 38) / 10, 1);
+                    const s = roundTo(randInt(32, 58) / 10, 1);
+                    return {
+                        title: "Commute Time Evaluation",
+                        desc: "Determine the right hypothesis test when testing one group mean without population variance.",
+                        prompt: `A city planner samples $n = ${n}$ commuters to test if the average morning commute exceeds $${mu0}\\text{ minutes}$. The sample yields $\\bar{x} = ${xbar}\\text{ minutes}$ and $s = ${s}\\text{ minutes}$, while $\\sigma$ is unknown. Which test should be used?`
+                    };
+                },
+                () => {
+                    const n = randInt(15, 25);
+                    const mu0 = randInt(68, 76);
+                    const xbar = roundTo(mu0 - randInt(20, 40) / 10, 1);
+                    const s = roundTo(randInt(40, 65) / 10, 1);
+                    return {
+                        title: "Clinic Patient Waiting Time",
+                        desc: "Examine the sample size and available statistics before picking a hypothesis test.",
+                        prompt: `A hospital administrator tracks waiting times for $n = ${n}$ patients to test if the mean wait is less than $${mu0}\\text{ minutes}$. The sample mean is $\\bar{x} = ${xbar}\\text{ minutes}$ with sample standard deviation $s = ${s}\\text{ minutes}$ ($\\sigma$ unknown). Which test applies?`
+                    };
+                }
+            ];
+
+            const chiScenarios = [
+                () => {
+                    const n = randInt(240, 420);
+                    return {
+                        title: "Age Bracket vs. Streaming Plan",
+                        desc: "Not all multi-group studies compare numerical averages.",
+                        prompt: `A marketing analyst surveys $n = ${n}$ customers and classifies them by Age Bracket (Under 30, 30–50, Over 50) and Preferred Streaming Plan (Basic, Standard, Premium) in a contingency table to test whether plan choice is independent of age. Which test should be used?`
+                    };
+                },
+                () => {
+                    const n = randInt(200, 380);
+                    return {
+                        title: "Education Level vs. Commute Mode",
+                        desc: "Look closely at whether the recorded variables are numerical measurements or category counts.",
+                        prompt: `A sociologist surveys $n = ${n}$ residents and cross-tabulates Education Level (High School, Bachelor's, Postgraduate) against Primary Commute Mode (Train, Bus, Car, Bicycle) to test for association between the two categorical variables. Which test should be used?`
+                    };
+                },
+                () => {
+                    const n = randInt(250, 450);
+                    return {
+                        title: "Store Region vs. Payment Method",
+                        desc: "Identify the test used for frequency counts across two categorical classifications.",
+                        prompt: `A retail chain records $n = ${n}$ transactions categorized by Store Region (North, Central, South, East) and Payment Type (Cash, Card, E-Wallet) to test whether payment preference depends on region. Which test is appropriate?`
+                    };
+                }
+            ];
+
+            const anovaScenarios = [
+                () => {
+                    const k = pickRandom([3, 4]);
+                    return {
+                        title: `Crop Yield Across ${k} Organic Fertilizers`,
+                        desc: "Identify when One-Way ANOVA is the appropriate statistical tool.",
+                        prompt: `An agronomist compares the mean crop yield (in kg/plot) across $k = ${k}$ different organic fertilizers using independent plots assigned to each fertilizer. Which hypothesis test should be used?`
+                    };
+                },
+                () => {
+                    const k = pickRandom([3, 4, 5]);
+                    return {
+                        title: `Reaction Time Under ${k} Lighting Conditions`,
+                        desc: "Choose the test designed to compare numerical means across several independent groups simultaneously.",
+                        prompt: `A human-factors researcher measures driver reaction time (in milliseconds) across $k = ${k}$ distinct dashboard lighting conditions using independent participant groups. Which test should be used?`
+                    };
+                },
+                () => {
+                    const k = pickRandom([3, 4]);
+                    return {
+                        title: `Exam Scores Across ${k} Study Techniques`,
+                        desc: "Determine the right hypothesis test for comparing multiple treatment averages.",
+                        prompt: `An educational psychologist compares mean test scores among students randomly assigned to $k = ${k}$ different study techniques. Which hypothesis test should be used?`
+                    };
+                }
+            ];
+
+            const q1Data = pickRandom(zScenarios)();
+            const q2Data = pickRandom(tScenarios)();
+            const q3Data = pickRandom(chiScenarios)();
+            const q4Data = pickRandom(anovaScenarios)();
+
+            const rawSelectionQs = [
+                buildConceptQuestion(
+                    1, "Test Selection", "Choosing the Right Test",
+                    q1Data.title, q1Data.desc, q1Data.prompt,
+                    [
+                        {
+                            text: "$z$-test for a single population mean (known $\\sigma$)",
+                            correct: true,
+                            wrongFeedback: "Not quite. There is only 1 sample mean and the population standard deviation $\\sigma$ is known, which calls for a $z$-test rather than a $t$-test, $\\chi^2$ test, or ANOVA.",
+                            correctFeedback: "Correct! A single sample mean with a known population standard deviation $\\sigma$ uses a one-sample $z$-test."
+                        },
+                        { text: "$t$-test for a single population mean (unknown $\\sigma$)", correct: false },
+                        { text: "$\\chi^2$ (Chi-Square) test of independence", correct: false },
+                        { text: "One-Way ANOVA test", correct: false }
+                    ]
+                ),
+                buildConceptQuestion(
+                    2, "Test Selection", "Choosing the Right Test",
+                    q2Data.title, q2Data.desc, q2Data.prompt,
+                    [
+                        {
+                            text: "$t$-test for a single population mean (unknown $\\sigma$)",
+                            correct: true,
+                            wrongFeedback: "Incorrect. Since there is 1 sample mean and the population standard deviation $\\sigma$ is unknown (estimated via $s$), we use a $t$-test.",
+                            correctFeedback: "Spot on! With one sample mean and an unknown population standard deviation $\\sigma$, a one-sample $t$-test is required."
+                        },
+                        { text: "$z$-test for a single population mean (known $\\sigma$)", correct: false },
+                        { text: "$\\chi^2$ (Chi-Square) goodness-of-fit test", correct: false },
+                        { text: "One-Way ANOVA test", correct: false }
+                    ]
+                ),
+                buildConceptQuestion(
+                    3, "Test Selection", "Choosing the Right Test",
+                    q3Data.title, q3Data.desc, q3Data.prompt,
+                    [
+                        {
+                            text: "$\\chi^2$ (Chi-Square) test of independence",
+                            correct: true,
+                            wrongFeedback: "Wrong choice. Both variables are categorical frequencies arranged in a contingency table, which requires a $\\chi^2$ test of independence.",
+                            correctFeedback: "Excellent! Testing association between two categorical variables in a contingency table uses the $\\chi^2$ (Chi-Square) test of independence."
+                        },
+                        { text: "$z$-test for a single population mean", correct: false },
+                        { text: "Paired $t$-test for mean difference", correct: false },
+                        { text: "One-Way ANOVA test", correct: false }
+                    ]
+                ),
+                buildConceptQuestion(
+                    4, "Test Selection", "Choosing the Right Test",
+                    q4Data.title, q4Data.desc, q4Data.prompt,
+                    [
+                        {
+                            text: "One-Way ANOVA test",
+                            correct: true,
+                            wrongFeedback: "Not quite. We are comparing the numerical means of 3 or more independent groups simultaneously, which is the exact purpose of One-Way ANOVA.",
+                            correctFeedback: "Correct! Comparing the means of 3 or more independent groups simultaneously uses a One-Way ANOVA test."
+                        },
+                        { text: "One-sample $z$-test", correct: false },
+                        { text: "One-sample $t$-test", correct: false },
+                        { text: "$\\chi^2$ (Chi-Square) test of independence", correct: false }
+                    ]
+                )
+            ];
+
+            // Shuffle order of Q1-Q4 and assign sequential labels
+            return shuffleArray(rawSelectionQs).map((q, idx) => ({
+                ...q,
+                id: idx + 1,
+                badge: `Test Selection ${idx + 1} of 4`
+            }));
+        }
+
+        function generateBasicAnovaCases() {
+            const kGroups = pickRandom([3, 4, 5]);
+            const muList = Array.from({ length: kGroups }, (_, i) => `\\mu_${i + 1}`).join(' = ');
+
+            const conceptPool = [
+                () => buildConceptQuestion(
+                    5, "ANOVA Concept", "ANOVA Foundations",
+                    `Null and Alternative Hypotheses for ${kGroups} Groups`,
+                    `Understanding what One-Way ANOVA tests when comparing $k = ${kGroups}$ population means.`,
+                    `In a One-Way ANOVA comparing $k = ${kGroups}$ treatment means ($${muList.replace(/ = /g, ', ')}$), which pair of hypotheses is being tested?`,
+                    [
+                        {
+                            text: `$H_0: ${muList}$ vs. $H_1:$ At least one population mean differs from the others`,
+                            correct: true,
+                            wrongFeedback: "Check the alternative hypothesis carefully: $H_1$ does not require all means to be different from each other—only that at least one population mean differs.",
+                            correctFeedback: "Correct! $H_0$ states all population means are equal, while $H_1$ states that at least one population mean differs."
+                        },
+                        { text: `$H_0: ${muList}$ vs. $H_1:$ All $${kGroups}$ population means are strictly unequal`, correct: false },
+                        { text: `$H_0: s_1^2 = s_2^2 = \\dots = s_${kGroups}^2$ vs. $H_1:$ At least one sample mean is zero`, correct: false },
+                        { text: `$H_0: \\bar{x}_1 = \\bar{x}_2 = \\dots = \\bar{x}_${kGroups}$ vs. $H_1:$ All sample variances are unequal`, correct: false }
+                    ]
+                ),
+                () => buildConceptQuestion(
+                    6, "ANOVA Concept", "ANOVA Foundations",
+                    "Interpreting the F-Ratio (Signal vs. Noise)",
+                    "How the ANOVA $F$-statistic compares variation between groups against variation within groups.",
+                    "In One-Way ANOVA, the test statistic is $F = \\frac{MST}{MSE}$. What happens to $F$ when the sample group means are far apart while observations within each group are tightly clustered?",
+                    [
+                        {
+                            text: "$MST$ is large relative to $MSE$, producing a large $F$-statistic that favors rejecting $H_0$",
+                            correct: true,
+                            wrongFeedback: "Remember: $MST$ measures variation between group averages (signal), whereas $MSE$ measures random variation within groups (noise).",
+                            correctFeedback: "Spot on! Large between-group separation ($MST$) compared to small within-group noise ($MSE$) yields a large $F$-statistic."
+                        },
+                        { text: "$MSE$ is large relative to $MST$, producing an $F$-statistic close to $0$", correct: false },
+                        { text: "Both $MST$ and $MSE$ become negative, so $F < 0$", correct: false },
+                        { text: "The $F$-statistic always equals $1.00$ regardless of group separation", correct: false }
+                    ]
+                ),
+                () => buildConceptQuestion(
+                    7, "ANOVA Concept", "ANOVA Foundations",
+                    "Rejection Region of the ANOVA F-Test",
+                    "Determining where the critical region lies on the $F$-distribution curve.",
+                    "For a One-Way ANOVA test at significance level $\\alpha$, where does the rejection region lie on the $F$-distribution?",
+                    [
+                        {
+                            text: "In the right tail ($F > F_{\\text{crit}}$) only, because variance ratios are non-negative and large $F$ indicates unequal means",
+                            correct: true,
+                            wrongFeedback: "Since $MST \\ge 0$ and $MSE > 0$, $F$ cannot be negative, and only unusually large values of $F$ provide evidence against $H_0$.",
+                            correctFeedback: "Correct! One-Way ANOVA is always a right-tailed test: we reject $H_0$ when $F > F_{\\text{crit}}$."
+                        },
+                        { text: "In the left tail ($F < F_{\\text{crit}}$) only", correct: false },
+                        { text: "In both tails ($F < -F_{\\text{crit}}$ or $F > F_{\\text{crit}}$)", correct: false },
+                        { text: "In the center of the distribution near $F = 1$", correct: false }
+                    ]
+                ),
+                () => {
+                    const k = pickRandom([3, 4, 5]);
+                    const nPer = pickRandom([4, 5, 6]);
+                    const N = k * nPer;
+                    const df1 = k - 1;
+                    const df2 = N - k;
+                    return buildConceptQuestion(
+                        5, "ANOVA Concept", "ANOVA Foundations",
+                        "Degrees of Freedom in One-Way ANOVA",
+                        "Identifying numerator ($df_1$) and denominator ($df_2$) degrees of freedom.",
+                        `A One-Way ANOVA study compares $k = ${k}$ independent groups with $n = ${nPer}$ observations in each group (total sample size $N = ${N}$). What are the numerator and denominator degrees of freedom $(df_1, df_2)$?`,
+                        [
+                            {
+                                text: `$df_1 = ${df1}$ and $df_2 = ${df2}$`,
+                                correct: true,
+                                wrongFeedback: `Recall that $df_1 = k - 1 = ${k} - 1 = ${df1}$ and $df_2 = N - k = ${N} - ${k} = ${df2}$.`,
+                                correctFeedback: `Correct! $df_1 = k - 1 = ${df1}$ and $df_2 = N - k = ${df2}$.`
+                            },
+                            { text: `$df_1 = ${k}$ and $df_2 = ${N - 1}$`, correct: false },
+                            { text: `$df_1 = ${df2}$ and $df_2 = ${df1}$`, correct: false },
+                            { text: `$df_1 = ${df1}$ and $df_2 = ${N - 1}$`, correct: false }
+                        ]
+                    );
+                },
+                () => buildConceptQuestion(
+                    6, "ANOVA Concept", "ANOVA Foundations",
+                    "Partitioning Total Variation in ANOVA",
+                    "Understanding the fundamental Sum of Squares identity in One-Way ANOVA.",
+                    "Which equation accurately describes how Total Sum of Squares ($SS_{\\text{Total}}$) is partitioned in a One-Way ANOVA table?",
+                    [
+                        {
+                            text: "$SS_{\\text{Total}} = SST + SSE$ (Between-Groups SS plus Within-Groups SS)",
+                            correct: true,
+                            wrongFeedback: "Remember that total variation around the grand mean splits additively into Between-Groups variation ($SST$) and Within-Groups error variation ($SSE$).",
+                            correctFeedback: "Correct! $SS_{\\text{Total}} = SST + SSE$."
+                        },
+                        { text: "$SS_{\\text{Total}} = SST \\times SSE$", correct: false },
+                        { text: "$SS_{\\text{Total}} = MST + MSE$", correct: false },
+                        { text: "$SS_{\\text{Total}} = SST - SSE$", correct: false }
+                    ]
+                )
+            ];
+
+            const picked = shuffleArray(conceptPool).slice(0, 3).map(fn => fn());
+            return picked.map((q, idx) => ({
+                ...q,
+                id: 5 + idx,
+                badge: `ANOVA Concept ${idx + 1} of 3`
+            }));
+        }
+
+        function generateExcelDataCase(caseNumber, forceReject) {
+            const scenarios = [
+                {
+                    title: "Dessert Spending Study",
+                    actor: "Mr Lim",
+                    outcome: "willingness to spend on different types of dessert",
+                    unit: "dollars",
+                    groupSets: [
+                        ["Cake", "Ice Cream", "Pastry"],
+                        ["Waffles", "Gelato", "Brownie", "Tiramisu"]
+                    ],
+                    baseRange: [35, 55],
+                    noiseSpread: [8, 14]
+                },
+                {
+                    title: "Smartphone Battery Life Comparison",
+                    actor: "An electronics lab",
+                    outcome: "continuous battery life (in hours) across smartphone brands",
+                    unit: "hours",
+                    groupSets: [
+                        ["Brand A", "Brand B", "Brand C", "Brand D"],
+                        ["Model X", "Model Y", "Model Z"]
+                    ],
+                    baseRange: [12, 20],
+                    noiseSpread: [1, 3]
+                },
+                {
+                    title: "Assembly Line Training Programs",
+                    actor: "An operations manager",
+                    outcome: "mean assembly time (in minutes) across training programs",
+                    unit: "minutes",
+                    groupSets: [
+                        ["Video", "Hands-On", "Mentored"],
+                        ["Module 1", "Module 2", "Module 3", "Module 4"]
+                    ],
+                    baseRange: [18, 30],
+                    noiseSpread: [2, 4]
+                },
+                {
+                    title: "Coffee Shop Customer Wait Times",
+                    actor: "A store supervisor",
+                    outcome: "mean order preparation time (in seconds) across barista stations",
+                    unit: "seconds",
+                    groupSets: [
+                        ["Express", "Standard", "Mobile"],
+                        ["Station 1", "Station 2", "Station 3", "Station 4"]
+                    ],
+                    baseRange: [45, 75],
+                    noiseSpread: [5, 10]
+                },
+                {
+                    title: "Soil Fertilizer Crop Yield Trial",
+                    actor: "An agricultural researcher",
+                    outcome: "mean harvest weight (in kg per plot) across fertilizer blends",
+                    unit: "kg/plot",
+                    groupSets: [
+                        ["Blend A", "Blend B", "Blend C"],
+                        ["Organic", "Mineral", "Hybrid", "Compost"]
+                    ],
+                    baseRange: [24, 38],
+                    noiseSpread: [2, 5]
+                },
+                {
+                    title: "Website Checkout Redesign Test",
+                    actor: "A UX analyst",
+                    outcome: "mean checkout completion time (in seconds) across interface layouts",
+                    unit: "seconds",
+                    groupSets: [
+                        ["Classic", "One-Page", "Accordion"],
+                        ["Layout A", "Layout B", "Layout C", "Layout D"]
+                    ],
+                    baseRange: [30, 50],
+                    noiseSpread: [3, 6]
+                }
+            ];
+
+            const scen = pickRandom(scenarios);
+            const groups = pickRandom(scen.groupSets);
+            const k = groups.length;
+            const nPerGroup = pickRandom([4, 5]);
+            const N = k * nPerGroup;
+            const alpha = pickRandom([0.05, 0.01]);
+            const df1 = k - 1;
+            const df2 = N - k;
+            const dfTotal = N - 1;
+            const fCrit = getFCritical(alpha, df1, df2);
+
+            // Generate raw data until it reliably matches forceReject (reject vs accept H0)
+            let columns = [];
+            let summaryStats = [];
+            let sst = 0, sse = 0, ssTotal = 0, mst = 0, mse = 0, trueF = 0;
+
+            for (let attempt = 0; attempt < 40; attempt++) {
+                const baseMean = randInt(scen.baseRange[0], scen.baseRange[1]);
+                const spread = randInt(scen.noiseSpread[0], scen.noiseSpread[1]);
+                const separation = forceReject
+                    ? Math.max(spread * 2.2, randInt(Math.ceil(spread * 2.3), Math.ceil(spread * 3.5)))
+                    : Math.max(0, Math.floor(spread * 0.25));
+
+                columns = groups.map((_, gIdx) => {
+                    const centerOffset = forceReject
+                        ? Math.round((gIdx - (k - 1) / 2) * separation)
+                        : randInt(-Math.max(1, Math.floor(spread * 0.2)), Math.max(1, Math.floor(spread * 0.2)));
+                    const targetMean = baseMean + centerOffset;
+                    const vals = [];
+                    for (let r = 0; r < nPerGroup; r++) {
+                        const delta = randInt(-spread, spread);
+                        vals.push(Math.max(2, targetMean + delta));
+                    }
+                    // Adjust last element slightly so group mean is a clean decimal (.0, .25, .5, .75 or .2/.4/.6/.8)
+                    const currentSum = vals.reduce((a, b) => a + b, 0);
+                    const remainder = currentSum % nPerGroup;
+                    if (remainder !== 0 && vals[nPerGroup - 1] - remainder >= 1) {
+                        vals[nPerGroup - 1] -= remainder;
+                    }
+                    return vals;
+                });
+
+                summaryStats = columns.map((col, idx) => {
+                    const count = col.length;
+                    const sum = col.reduce((a, b) => a + b, 0);
+                    const avg = roundTo(sum / count, 4);
+                    const sqDiffSum = col.reduce((acc, x) => acc + Math.pow(x - avg, 2), 0);
+                    const variance = roundTo(sqDiffSum / (count - 1), 4);
+                    return { group: groups[idx], count, sum, avg, variance, sqDiffSum };
+                });
+
+                const allValues = columns.flat();
+                const grandSum = allValues.reduce((a, b) => a + b, 0);
+                const grandMean = grandSum / N;
+
+                sst = roundTo(summaryStats.reduce((acc, g) => acc + g.count * Math.pow(g.avg - grandMean, 2), 0), 4);
+                sse = roundTo(summaryStats.reduce((acc, g) => acc + g.sqDiffSum, 0), 4);
+                ssTotal = roundTo(sst + sse, 4);
+                mst = sst / df1;
+                mse = sse / df2;
+                if (mse <= 0.01) continue;
+                trueF = roundTo(mst / mse, 2);
+
+                if (forceReject && trueF > fCrit + 1.5) break;
+                if (!forceReject && trueF < fCrit - 0.8 && trueF >= 0.05) break;
+            }
+
+            // Build row-wise raw table
+            const rawRows = [];
+            for (let r = 0; r < nPerGroup; r++) {
+                rawRows.push(columns.map(col => col[r]));
+            }
+
+            // Dynamically choose 3 distinct unknown positions for A, B, C across Summary and ANOVA tables
+            const gIdxA = randInt(0, k - 1);
+            const gIdxB = (gIdxA + 1) % k;
+
+            const candidatePatterns = [
+                // Pattern 1: A = Within SS, B = Between df, C = Within df
+                () => ({
+                    summary: summaryStats.map(s => ({ ...s })),
+                    anova: { sst, df1: "B", sse: "A", df2: "C", ssTotal, dfTotal },
+                    targets: {
+                        A: { label: "A (Within Groups SS)", value: sse, tol: 0.25, hint: `SSE = SS Total - SST = ${ssTotal} - ${sst}` },
+                        B: { label: "B (Between Groups df)", value: df1, tol: 0.01, hint: `df1 = k - 1 = ${k} - 1` },
+                        C: { label: "C (Within Groups df)", value: df2, tol: 0.01, hint: `df2 = N - k = ${N} - ${k}` }
+                    }
+                }),
+                // Pattern 2: A = Group Average, B = Within df, C = Total SS
+                () => ({
+                    summary: summaryStats.map((s, idx) => idx === gIdxA ? { ...s, avg: "A" } : { ...s }),
+                    anova: { sst, df1, sse, df2: "B", ssTotal: "C", dfTotal },
+                    targets: {
+                        A: { label: `A (${groups[gIdxA]} Average)`, value: summaryStats[gIdxA].avg, tol: 0.05, hint: `Average = Sum / Count = ${summaryStats[gIdxA].sum} / ${summaryStats[gIdxA].count}` },
+                        B: { label: "B (Within Groups df)", value: df2, tol: 0.01, hint: `df2 = N - k = ${N} - ${k}` },
+                        C: { label: "C (Total SS)", value: ssTotal, tol: 0.25, hint: `SS Total = SST + SSE = ${sst} + ${sse}` }
+                    }
+                }),
+                // Pattern 3: A = Group Count, B = Group Sum, C = Within Groups SS
+                () => ({
+                    summary: summaryStats.map((s, idx) => {
+                        if (idx === gIdxA) return { ...s, count: "A" };
+                        if (idx === gIdxB) return { ...s, sum: "B" };
+                        return { ...s };
+                    }),
+                    anova: { sst, df1, sse: "C", df2, ssTotal, dfTotal },
+                    targets: {
+                        A: { label: `A (${groups[gIdxA]} Count)`, value: summaryStats[gIdxA].count, tol: 0.01, hint: `Count of observations in ${groups[gIdxA]} = ${summaryStats[gIdxA].count}` },
+                        B: { label: `B (${groups[gIdxB]} Sum)`, value: summaryStats[gIdxB].sum, tol: 0.1, hint: `Sum = Count × Average = ${summaryStats[gIdxB].count} × ${summaryStats[gIdxB].avg}` },
+                        C: { label: "C (Within Groups SS)", value: sse, tol: 0.25, hint: `SSE = SS Total - SST = ${ssTotal} - ${sst}` }
+                    }
+                })
+            ];
+
+            const chosenPattern = candidatePatterns[(caseNumber - 1) % candidatePatterns.length]();
+            const isReject = trueF > fCrit;
+            const correctDecision = isReject ? "reject" : "accept";
+
+            const rejectOptions = shuffleArray([
+                { text: `At $\\alpha = ${alpha}$, there is sufficient evidence to conclude that at least one group differs in mean ${scen.outcome}.`, correct: true },
+                { text: `At $\\alpha = ${alpha}$, there is insufficient evidence to reject $H_0$; all ${k} group means are identical.`, correct: false },
+                { text: `Because $F < F_{\\text{crit}}$, we reject $H_0$ and conclude all groups have equal variance.`, correct: false },
+                { text: `At $\\alpha = ${alpha}$, no conclusion can be reached because $df_1 = ${df1}$.`, correct: false }
+            ]);
+
+            const acceptOptions = shuffleArray([
+                { text: `At $\\alpha = ${alpha}$, there is insufficient evidence to conclude a difference in mean ${scen.outcome} across the ${k} groups.`, correct: true },
+                { text: `At $\\alpha = ${alpha}$, there is sufficient evidence that all ${k} groups have strictly different population means.`, correct: false },
+                { text: `Because $F > F_{\\text{crit}}$, we accept $H_0$ and conclude the group means differ.`, correct: false },
+                { text: `At $\\alpha = ${alpha}$, ${groups[0]} has a significantly higher population mean than ${groups[1]}.`, correct: false }
+            ]);
+
+            return {
+                id: 7 + caseNumber,
+                isConcept: false,
+                badge: `Excel Case ${caseNumber} of 3`,
+                alpha,
+                alphaLabel: `Significance: $\\alpha = ${alpha}$`,
+                title: `${scen.title} (${k} Groups)`,
+                desc: `${scen.actor} wants to determine if there is a difference in ${scen.outcome}.`,
+                prompt: `Recorded measurements (in ${scen.unit}) from a sample of $N = ${N}$ observations across $k = ${k}$ groups are shown below. Test at significance level $\\alpha = ${alpha}$.`,
+                groups,
+                rawRows,
+                summaryRows: chosenPattern.summary,
+                anovaRows: chosenPattern.anova,
+                targets: chosenPattern.targets,
+                trueF,
+                df1,
+                df2,
+                correctDecision,
+                conclusions: {
+                    reject: rejectOptions,
+                    accept: acceptOptions
+                }
+            };
+        }
+
+        function generateAllCases() {
+            const part1 = generateTestSelectionCases();
+            const part2 = generateBasicAnovaCases();
+            // Ensure a balanced mix of Reject H0 and Do Not Reject H0 across the 3 Excel cases
+            const decisionPlan = shuffleArray([false, true, Math.random() < 0.5]);
+            const part3 = [
+                generateExcelDataCase(1, decisionPlan[0]),
+                generateExcelDataCase(2, decisionPlan[1]),
+                generateExcelDataCase(3, decisionPlan[2])
+            ];
+            CASES = [...part1, ...part2, ...part3];
+        }
+
+        // =========================================================
+        // GAME STATE
+        // =========================================================
+        const state = {
+            levelIdx: 0,
+            score: 0,
+            streak: 0,
+            conceptAnswered: false,
+            abcSolved: false,
+            fSolved: false,
+            fCritSolved: false,
+            h0Decision: null,
+            conclusionDone: false,
+            activeFTableAlpha: 0.05,
+            highlightDf1: null,
+            highlightDf2: null,
+            sandbox: {
+                meanGap: 8,
+                spread: 6,
+                nPerGroup: 6,
+                alpha: 0.05
+            }
+        };
+
+        // =========================================================
+        // AUDIO FEEDBACK (WEB AUDIO API)
+        // =========================================================
+        let audioCtx = null;
+
+        function playTone(type) {
+            try {
+                if (!audioCtx) {
+                    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                    if (AudioCtx) audioCtx = new AudioCtx();
+                }
+                if (!audioCtx) return;
+                if (audioCtx.state === 'suspended') audioCtx.resume();
+
+                const osc = audioCtx.createOscillator();
+                const gain = audioCtx.createGain();
+                osc.connect(gain);
+                gain.connect(audioCtx.destination);
+                const now = audioCtx.currentTime;
+
+                if (type === 'success') {
+                    osc.type = 'triangle';
+                    osc.frequency.setValueAtTime(523.25, now);
+                    osc.frequency.setValueAtTime(659.25, now + 0.08);
+                    osc.frequency.setValueAtTime(783.99, now + 0.16);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+                    osc.start(now);
+                    osc.stop(now + 0.32);
+                } else if (type === 'error') {
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(220, now);
+                    osc.frequency.setValueAtTime(165, now + 0.1);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+                    osc.start(now);
+                    osc.stop(now + 0.24);
+                } else {
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(440, now);
+                    gain.gain.setValueAtTime(0.08, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.12);
+                    osc.start(now);
+                    osc.stop(now + 0.12);
+                }
+            } catch (err) {
+                // Ignore audio errors when autoplay is blocked
+            }
+        }
+
+        // =========================================================
+        // HUD & FEEDBACK HELPERS
+        // =========================================================
+        function updateHUD() {
+            document.getElementById('hud-level').textContent = `${state.levelIdx + 1}/${CASES.length}`;
+            document.getElementById('hud-streak').textContent = state.streak;
+            document.getElementById('hud-score').textContent = state.score;
+        }
+
+        function setFeedback(rawHtml, tone = 'info') {
+            const box = document.getElementById('feedback-box');
+            const textEl = document.getElementById('feedback-text');
+            box.classList.remove('border-l-cyan-400', 'border-l-emerald-400', 'border-l-rose-500', 'border-l-amber-400', 'shake');
+
+            if (tone === 'success') {
+                box.classList.add('border-l-emerald-400');
+            } else if (tone === 'error') {
+                box.classList.add('border-l-rose-500', 'shake');
+            } else if (tone === 'warn') {
+                box.classList.add('border-l-amber-400');
+            } else {
+                box.classList.add('border-l-cyan-400');
+            }
+
+            textEl.dataset.rawMath = rawHtml;
+            textEl.innerHTML = rawHtml;
+            renderMath(box);
+        }
+
+        function setStepLock(stepNum, unlocked) {
+            const panel = document.getElementById(`step${stepNum}-panel`);
+            const badge = document.getElementById(`step${stepNum}-status`);
+            if (!panel || !badge) return;
+            if (unlocked) {
+                panel.classList.remove('opacity-50', 'pointer-events-none');
+                badge.textContent = 'Active';
+                badge.className = 'text-xs mono px-2.5 py-0.5 rounded-full bg-cyan-500/15 text-cyan-300 border border-cyan-500/30';
+            } else {
+                panel.classList.add('opacity-50', 'pointer-events-none');
+                badge.textContent = 'Locked';
+                badge.className = 'text-xs mono px-2.5 py-0.5 rounded-full bg-slate-800 text-slate-400';
+            }
+        }
+
+        function markStepComplete(stepNum, label = 'Done') {
+            const badge = document.getElementById(`step${stepNum}-status`);
+            if (!badge) return;
+            badge.textContent = label;
+            badge.className = 'text-xs mono px-2.5 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 border border-emerald-500/40';
+        }
+
+        // =========================================================
+        // CASE LOADING & RENDERING
+        // =========================================================
+        function loadCase(idx) {
+            if (!CASES || !CASES.length) return;
+            state.levelIdx = Math.max(0, Math.min(CASES.length - 1, idx));
+            state.conceptAnswered = false;
+            state.abcSolved = false;
+            state.fSolved = false;
+            state.fCritSolved = false;
+            state.h0Decision = null;
+            state.conclusionDone = false;
+
+            const c = CASES[state.levelIdx];
+            updateHUD();
+
+            document.getElementById('case-badge').textContent = c.badge;
+
+            const alphaPill = document.getElementById('case-alpha-pill');
+            alphaPill.dataset.rawMath = c.alphaLabel;
+            alphaPill.innerHTML = c.alphaLabel;
+
+            const titleEl = document.getElementById('case-title');
+            titleEl.dataset.rawMath = c.title;
+            titleEl.innerHTML = c.title;
+
+            const descEl = document.getElementById('case-desc');
+            descEl.dataset.rawMath = c.desc;
+            descEl.innerHTML = c.desc;
+
+            const promptEl = document.getElementById('case-prompt');
+            promptEl.dataset.rawMath = c.prompt;
+            promptEl.innerHTML = c.prompt;
+
+            const formulaStrip = document.getElementById('formula-strip');
+            const isAnovaQuestion = !c.isConcept || c.id >= 5;
+            formulaStrip.classList.toggle('hidden', !isAnovaQuestion);
+
+            document.getElementById('btn-next-case').classList.add('hidden');
+            const retryBtn = document.getElementById('btn-retry-case');
+            retryBtn.textContent = 'Retry Question';
+            retryBtn.classList.add('hidden');
+
+            const rawContainer = document.getElementById('raw-data-container');
+            const excelContainer = document.getElementById('excel-output-container');
+            const conceptWs = document.getElementById('concept-workstation');
+            const dataWs = document.getElementById('data-workstation');
+
+            if (c.isConcept) {
+                rawContainer.classList.add('hidden');
+                excelContainer.classList.add('hidden');
+                conceptWs.classList.remove('hidden');
+                dataWs.classList.add('hidden');
+                renderConceptOptions(c);
+                setFeedback("Click one of the answer choices above. Your selection is auto-marked immediately.", "info");
+            } else {
+                rawContainer.classList.remove('hidden');
+                excelContainer.classList.remove('hidden');
+                conceptWs.classList.add('hidden');
+                dataWs.classList.remove('hidden');
+
+                renderRawDataTable(c);
+                renderExcelTables(c);
+                resetDataWorkstation(c);
+                setFeedback("Start with <strong>Step 1</strong>: compute the missing yellow cells <strong>A</strong>, <strong>B</strong>, and <strong>C</strong> (use the <em>Statistics Formulas</em> button if needed).", "info");
+            }
+
+            renderMath(document.getElementById('campaign-view'));
+        }
+
+        function renderConceptOptions(c) {
+            const container = document.getElementById('concept-options');
+            container.innerHTML = '';
+            const letters = ['A', 'B', 'C', 'D'];
+
+            c.options.forEach((optText, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-full text-left p-3.5 rounded-xl bg-slate-900/90 hover:bg-slate-800 border border-slate-700/80 hover:border-cyan-400/60 transition flex items-start gap-3 cursor-pointer';
+
+                const badgeSpan = document.createElement('span');
+                badgeSpan.className = 'mono text-xs font-extrabold px-2 py-0.5 rounded-md bg-cyan-500/15 text-cyan-300 border border-cyan-500/30 mt-0.5 shrink-0';
+                badgeSpan.textContent = `${letters[idx]}.`;
+
+                const textSpan = document.createElement('span');
+                textSpan.className = 'text-xs sm:text-sm text-slate-100 leading-relaxed flex-1';
+                textSpan.innerHTML = optText;
+                if (typeof katex !== 'undefined') {
+                    textSpan.innerHTML = optText.replace(/\$([^$\n]+?)\$/g, (_, expr) => {
+                        try {
+                            return katex.renderToString(expr.trim(), { displayMode: false, throwOnError: false });
+                        } catch (e) {
+                            return expr;
+                        }
+                    });
+                }
+
+                btn.appendChild(badgeSpan);
+                btn.appendChild(textSpan);
+
+                btn.addEventListener('click', () => handleConceptChoice(idx));
+                container.appendChild(btn);
+            });
+        }
+
+        function handleConceptChoice(chosenIdx) {
+            if (state.conceptAnswered) return;
+            const c = CASES[state.levelIdx];
+            state.conceptAnswered = true;
+
+            const buttons = Array.from(document.getElementById('concept-options').children);
+            buttons.forEach((btn, idx) => {
+                btn.disabled = true;
+                btn.classList.remove('hover:bg-slate-800', 'hover:border-cyan-400/60');
+                if (idx === c.correctIdx) {
+                    btn.classList.add('bg-emerald-500/20', 'border-emerald-400', 'text-emerald-100');
+                } else if (idx === chosenIdx) {
+                    btn.classList.add('bg-rose-500/20', 'border-rose-500', 'text-rose-100');
+                } else {
+                    btn.classList.add('opacity-60');
+                }
+            });
+
+            if (chosenIdx === c.correctIdx) {
+                state.streak += 1;
+                state.score += 100 + Math.min(50, (state.streak - 1) * 10);
+                playTone('success');
+                setFeedback(c.correctFeedback, 'success');
+            } else {
+                state.streak = 0;
+                playTone('error');
+                setFeedback(c.wrongFeedback, 'error');
+            }
+
+            updateHUD();
+            document.getElementById('btn-next-case').classList.remove('hidden');
+            document.getElementById('btn-retry-case').classList.remove('hidden');
+        }
+
+        function renderRawDataTable(c) {
+            const table = document.getElementById('raw-data-table');
+            let html = '<thead><tr class="bg-slate-800 text-cyan-300">';
+            html += '<th class="py-2 px-3 border-b border-slate-700">Obs</th>';
+            c.groups.forEach(g => {
+                html += `<th class="py-2 px-3 border-b border-slate-700">${g}</th>`;
+            });
+            html += '</tr></thead><tbody>';
+
+            c.rawRows.forEach((row, rIdx) => {
+                html += `<tr class="${rIdx % 2 === 0 ? 'bg-slate-900/70' : 'bg-slate-900/30'}">`;
+                html += `<td class="py-1.5 px-3 text-slate-400 border-b border-slate-800/70">#${rIdx + 1}</td>`;
+                row.forEach(val => {
+                    html += `<td class="py-1.5 px-3 text-slate-100 border-b border-slate-800/70">${val}</td>`;
+                });
+                html += '</tr>';
+            });
+            html += '</tbody>';
+            table.innerHTML = html;
+        }
+
+        function formatCell(val, allowMissing = true) {
+            if (allowMissing && (val === 'A' || val === 'B' || val === 'C')) {
+                return `<td class="excel-missing">${val}</td>`;
+            }
+            if (typeof val === 'number') {
+                return `<td class="text-right">${Number.isInteger(val) ? val : val.toFixed(4).replace(/\.?0+$/, '')}</td>`;
+            }
+            return `<td class="text-right">${val}</td>`;
+        }
+
+        function renderExcelTables(c) {
+            const sumTable = document.getElementById('excel-summary-table');
+            let sumHtml = `
+                <thead>
+                    <tr><th colspan="5" class="excel-title text-left">SUMMARY</th></tr>
+                    <tr class="excel-header">
+                        <th class="text-left">Groups</th>
+                        <th class="text-right">Count</th>
+                        <th class="text-right">Sum</th>
+                        <th class="text-right">Average</th>
+                        <th class="text-right">Variance</th>
+                    </tr>
+                </thead>
+                <tbody>
+            `;
+            c.summaryRows.forEach(row => {
+                sumHtml += `
+                    <tr>
+                        <td class="font-semibold">${row.group}</td>
+                        ${formatCell(row.count)}
+                        ${formatCell(row.sum)}
+                        ${formatCell(row.avg)}
+                        ${formatCell(row.variance)}
+                    </tr>
+                `;
+            });
+            sumHtml += '</tbody>';
+            sumTable.innerHTML = sumHtml;
+
+            const a = c.anovaRows;
+            const anovaTable = document.getElementById('excel-anova-table');
+            anovaTable.innerHTML = `
+                <thead>
+                    <tr><th colspan="7" class="excel-title text-left">ANOVA</th></tr>
+                    <tr class="excel-header">
+                        <th class="text-left">Source of Variation</th>
+                        <th class="text-right">SS</th>
+                        <th class="text-right">df</th>
+                        <th class="text-right">MS</th>
+                        <th class="text-right">F</th>
+                        <th class="text-right">P-value</th>
+                        <th class="text-right">F crit</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr>
+                        <td class="font-semibold">Between Groups</td>
+                        ${formatCell(a.sst)}
+                        ${formatCell(a.df1)}
+                        <td class="text-right text-slate-400">?</td>
+                        <td class="text-right text-slate-400">?</td>
+                        <td class="text-right text-slate-400">—</td>
+                        <td class="text-right text-slate-400">?</td>
+                    </tr>
+                    <tr>
+                        <td class="font-semibold">Within Groups</td>
+                        ${formatCell(a.sse)}
+                        ${formatCell(a.df2)}
+                        <td class="text-right text-slate-400">?</td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                    <tr class="excel-total">
+                        <td>Total</td>
+                        ${formatCell(a.ssTotal)}
+                        ${formatCell(a.dfTotal)}
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                        <td></td>
+                    </tr>
+                </tbody>
+            `;
+        }
+
+        function resetDataWorkstation(c) {
+            document.getElementById('label-input-a').textContent = c.targets.A.label;
+            document.getElementById('label-input-b').textContent = c.targets.B.label;
+            document.getElementById('label-input-c').textContent = c.targets.C.label;
+
+            ['input-a', 'input-b', 'input-c', 'f-calc-input', 'fcrit-input'].forEach(id => {
+                const el = document.getElementById(id);
+                if (el) {
+                    el.value = '';
+                    el.disabled = false;
+                }
+            });
+
+            document.getElementById('btn-verify-abc').disabled = false;
+            document.getElementById('btn-verify-f').disabled = false;
+            document.getElementById('btn-reject-h0').disabled = false;
+            document.getElementById('btn-accept-h0').disabled = false;
+
+            const pickedEl = document.getElementById('fcrit-picked-display');
+            pickedEl.textContent = 'None';
+            pickedEl.className = 'text-slate-400';
+
+            document.getElementById('conclusion-choices-box').classList.add('hidden');
+            document.getElementById('conclusion-options').innerHTML = '';
+
+            setStepLock(1, true);
+            document.getElementById('step1-status').textContent = 'Pending';
+            document.getElementById('step1-status').className = 'text-xs mono px-2.5 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30';
+
+            setStepLock(2, false);
+            setStepLock(3, false);
+            setStepLock(4, false);
+        }
+
+        function verifyABC() {
+            if (state.abcSolved) return;
+            const c = CASES[state.levelIdx];
+            const valA = parseFloat(document.getElementById('input-a').value);
+            const valB = parseFloat(document.getElementById('input-b').value);
+            const valC = parseFloat(document.getElementById('input-c').value);
+
+            if ([valA, valB, valC].some(v => Number.isNaN(v))) {
+                playTone('error');
+                setFeedback("Please enter numeric values for <strong>A</strong>, <strong>B</strong>, and <strong>C</strong> before verifying.", "warn");
+                return;
+            }
+
+            const okA = Math.abs(valA - c.targets.A.value) <= c.targets.A.tol;
+            const okB = Math.abs(valB - c.targets.B.value) <= c.targets.B.tol;
+            const okC = Math.abs(valC - c.targets.C.value) <= c.targets.C.tol;
+
+            if (okA && okB && okC) {
+                state.abcSolved = true;
+                state.streak += 1;
+                state.score += 120;
+                playTone('success');
+                markStepComplete(1, 'Solved');
+                setStepLock(2, true);
+                ['input-a', 'input-b', 'input-c', 'btn-verify-abc'].forEach(id => {
+                    document.getElementById(id).disabled = true;
+                });
+                updateHUD();
+                setFeedback(`Great work! <strong>A = ${c.targets.A.value}</strong>, <strong>B = ${c.targets.B.value}</strong>, and <strong>C = ${c.targets.C.value}</strong> are verified. Proceed to <strong>Step 2</strong> to compute $F$.`, "success");
+            } else {
+                state.streak = 0;
+                playTone('error');
+                const hints = [];
+                if (!okA) hints.push(`<strong>A</strong>: ${c.targets.A.hint}`);
+                if (!okB) hints.push(`<strong>B</strong>: ${c.targets.B.hint}`);
+                if (!okC) hints.push(`<strong>C</strong>: ${c.targets.C.hint}`);
+                updateHUD();
+                setFeedback(`Not quite yet. Check these hints:<br>• ${hints.join('<br>• ')}`, "error");
+            }
+        }
+
+        function verifyFStatistic() {
+            if (!state.abcSolved || state.fSolved) return;
+            const c = CASES[state.levelIdx];
+            const userF = parseFloat(document.getElementById('f-calc-input').value);
+
+            if (Number.isNaN(userF)) {
+                playTone('error');
+                setFeedback("Enter your computed test statistic $F$ first.", "warn");
+                return;
+            }
+
+            if (Math.abs(userF - c.trueF) <= 0.08) {
+                state.fSolved = true;
+                state.streak += 1;
+                state.score += 120;
+                playTone('success');
+                markStepComplete(2, `F = ${c.trueF}`);
+                setStepLock(3, true);
+                document.getElementById('f-calc-input').disabled = true;
+                document.getElementById('btn-verify-f').disabled = true;
+                updateHUD();
+                setFeedback(`Accurate! $F \\approx ${c.trueF.toFixed(2)}$. Now open the <strong>F-Distribution Table</strong> in <strong>Step 3</strong> for $df_1 = ${c.df1}$, $df_2 = ${c.df2}$ at $\\alpha = ${c.alpha}$.`, "success");
+            } else {
+                state.streak = 0;
+                playTone('error');
+                updateHUD();
+                const mstVal = (c.anovaRows.sst / c.df1).toFixed(4);
+                const mseVal = (c.anovaRows.sse / c.df2).toFixed(4);
+                setFeedback(`Check your $F$ calculation: $MST = \\frac{SST}{df_1} \\approx ${mstVal}$ and $MSE = \\frac{SSE}{df_2} \\approx ${mseVal}$, so $F = \\frac{MST}{MSE}$.`, "error");
+            }
+        }
+
+        function openCurrentCaseFTable() {
+            const c = CASES[state.levelIdx];
+            state.highlightDf1 = c ? c.df1 : null;
+            state.highlightDf2 = c ? c.df2 : null;
+            openFTableModal(c ? c.alpha : 0.05);
+        }
+
+        function selectFCritCell(val) {
+            const c = CASES[state.levelIdx];
+            if (!c || c.isConcept || !state.fSolved) {
+                closeFTableModal();
+                return;
+            }
+            const expectedCrit = getFCritical(c.alpha, c.df1, c.df2);
+            const pickedEl = document.getElementById('fcrit-picked-display');
+            document.getElementById('fcrit-input').value = val;
+            pickedEl.textContent = `${val.toFixed(2)} (α = ${c.alpha}, df1 = ${c.df1}, df2 = ${c.df2})`;
+
+            if (Math.abs(val - expectedCrit) <= 0.02) {
+                state.fCritSolved = true;
+                state.streak += 1;
+                state.score += 100;
+                pickedEl.className = 'mono font-bold text-emerald-300';
+                markStepComplete(3, `F crit = ${expectedCrit.toFixed(2)}`);
+                setStepLock(4, true);
+                updateHUD();
+                closeFTableModal();
+                playTone('success');
+                setFeedback(`Critical value <strong>${expectedCrit.toFixed(2)}</strong> selected! Compare $F = ${c.trueF.toFixed(2)}$ with $F_{\\text{crit}} = ${expectedCrit.toFixed(2)}$ in <strong>Step 4</strong>.`, "success");
+            } else {
+                state.streak = 0;
+                pickedEl.className = 'mono font-bold text-rose-300';
+                updateHUD();
+                closeFTableModal();
+                playTone('error');
+                setFeedback(`You clicked <strong>${val.toFixed(2)}</strong>, which does not match $\\alpha = ${c.alpha}$, $df_1 = ${c.df1}$, and $df_2 = ${c.df2}$. Reopen the F-Distribution Table and try again.`, "error");
+            }
+        }
+
+        function decideH0(choice) {
+            if (!state.fCritSolved || state.conclusionDone) return;
+            const c = CASES[state.levelIdx];
+            const fCrit = getFCritical(c.alpha, c.df1, c.df2);
+
+            if (choice !== c.correctDecision) {
+                state.streak = 0;
+                playTone('error');
+                updateHUD();
+                const ruleMsg = c.trueF > fCrit
+                    ? `Since $F = ${c.trueF.toFixed(2)} > F_{\\text{crit}} = ${fCrit.toFixed(2)}$, $F$ falls in the right rejection tail.`
+                    : `Since $F = ${c.trueF.toFixed(2)} \\le F_{\\text{crit}} = ${fCrit.toFixed(2)}$, $F$ does not exceed the critical threshold.`;
+                setFeedback(`${ruleMsg} Try the other $H_0$ decision.`, "error");
+                return;
+            }
+
+            state.h0Decision = choice;
+            playTone('success');
+            document.getElementById('btn-reject-h0').disabled = true;
+            document.getElementById('btn-accept-h0').disabled = true;
+
+            const box = document.getElementById('conclusion-choices-box');
+            const listEl = document.getElementById('conclusion-options');
+            box.classList.remove('hidden');
+            listEl.innerHTML = '';
+
+            const letters = ['A', 'B', 'C', 'D'];
+            const options = c.conclusions[choice];
+
+            options.forEach((opt, idx) => {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'w-full text-left p-3 rounded-xl bg-slate-900 hover:bg-slate-800 border border-slate-700 hover:border-amber-400/60 transition flex items-start gap-2.5 cursor-pointer';
+
+                const tag = document.createElement('span');
+                tag.className = 'mono text-xs font-extrabold px-2 py-0.5 rounded bg-amber-400/15 text-amber-300 shrink-0 mt-0.5';
+                tag.textContent = `${letters[idx]}.`;
+
+                const body = document.createElement('span');
+                body.className = 'text-xs text-slate-100 leading-relaxed flex-1';
+                body.innerHTML = opt.text.replace(/\$([^$\n]+?)\$/g, (_, expr) => {
+                    try {
+                        return katex.renderToString(expr.trim(), { displayMode: false, throwOnError: false });
+                    } catch (e) {
+                        return expr;
+                    }
+                });
+
+                btn.appendChild(tag);
+                btn.appendChild(body);
+                btn.addEventListener('click', () => checkConclusion(opt.correct, btn, listEl));
+                listEl.appendChild(btn);
+            });
+
+            setFeedback(`$H_0$ decision confirmed! Now choose the conclusion that accurately reflects $\\alpha = ${c.alpha}$.`, "info");
+        }
+
+        function checkConclusion(isCorrect, clickedBtn, listEl) {
+            if (state.conclusionDone) return;
+            const c = CASES[state.levelIdx];
+
+            if (!isCorrect) {
+                state.streak = 0;
+                playTone('error');
+                clickedBtn.classList.add('bg-rose-500/20', 'border-rose-500', 'text-rose-100');
+                clickedBtn.disabled = true;
+                updateHUD();
+                setFeedback("That conclusion does not match the hypothesis test result or significance level $\\alpha$. Select another option.", "error");
+                return;
+            }
+
+            state.conclusionDone = true;
+            state.streak += 1;
+            state.score += 150;
+            playTone('success');
+            markStepComplete(4, 'Completed');
+
+            Array.from(listEl.children).forEach(b => {
+                b.disabled = true;
+                b.classList.remove('hover:bg-slate-800', 'hover:border-amber-400/60');
+            });
+            clickedBtn.classList.add('bg-emerald-500/25', 'border-emerald-400', 'text-emerald-100');
+
+            updateHUD();
+            setFeedback(`Case solved! You selected the valid conclusion for <strong>${c.title}</strong>. Click <strong>Next Question →</strong> to continue.`, "success");
+            document.getElementById('btn-next-case').classList.remove('hidden');
+            document.getElementById('btn-retry-case').classList.remove('hidden');
+        }
+
+        function nextCase() {
+            if (state.levelIdx + 1 < CASES.length) {
+                loadCase(state.levelIdx + 1);
+            } else {
+                playTone('success');
+                setFeedback(`Congratulations! You completed all ${CASES.length} questions with a final score of ${state.score} points! Click 'New Attempt (Fresh Questions)' to generate a brand-new randomized set.`, "success");
+                document.getElementById('btn-next-case').classList.add('hidden');
+                const retryBtn = document.getElementById('btn-retry-case');
+                retryBtn.textContent = 'New Attempt (Fresh Questions)';
+                retryBtn.classList.remove('hidden');
+            }
+        }
+
+        function retryCurrentCase() {
+            const retryBtn = document.getElementById('btn-retry-case');
+            if (state.levelIdx === CASES.length - 1 && (state.conclusionDone || state.conceptAnswered)) {
+                state.score = 0;
+                state.streak = 0;
+                retryBtn.textContent = 'Retry Question';
+                generateAllCases();
+                loadCase(0);
+                return;
+            }
+            loadCase(state.levelIdx);
+        }
+
+        // =========================================================
+        // MODE SWITCHER & SANDBOX
+        // =========================================================
+        function switchMode(mode) {
+            const campaignView = document.getElementById('campaign-view');
+            const sandboxView = document.getElementById('sandbox-view');
+            const btnCamp = document.getElementById('btn-mode-campaign');
+            const btnSand = document.getElementById('btn-mode-sandbox');
+
+            if (mode === 'sandbox') {
+                campaignView.classList.add('hidden');
+                sandboxView.classList.remove('hidden');
+                btnSand.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-cyan-500 text-slate-950 shadow cursor-pointer';
+                btnCamp.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:text-white cursor-pointer';
+                updateSandbox();
+            } else {
+                sandboxView.classList.add('hidden');
+                campaignView.classList.remove('hidden');
+                btnCamp.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold bg-cyan-500 text-slate-950 shadow cursor-pointer';
+                btnSand.className = 'px-3.5 py-1.5 rounded-lg text-xs sm:text-sm font-bold text-slate-300 hover:text-white cursor-pointer';
+                renderMath(campaignView);
+            }
+        }
+
+        function setSandboxAlpha(alpha) {
+            state.sandbox.alpha = alpha;
+            const b05 = document.getElementById('sb-alpha-05');
+            const b01 = document.getElementById('sb-alpha-01');
+            if (alpha === 0.05) {
+                b05.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950 cursor-pointer';
+                b01.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white cursor-pointer';
+            } else {
+                b01.className = 'px-3 py-1.5 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950 cursor-pointer';
+                b05.className = 'px-3 py-1.5 rounded-lg text-xs font-bold text-slate-300 hover:text-white cursor-pointer';
+            }
+            updateSandbox();
+        }
+
+        function updateSandbox() {
+            const gap = parseFloat(document.getElementById('sb-gap').value);
+            const spread = parseFloat(document.getElementById('sb-spread').value);
+            const n = parseInt(document.getElementById('sb-n').value, 10);
+            const alpha = state.sandbox.alpha;
+
+            document.getElementById('sb-gap-val').textContent = gap;
+            document.getElementById('sb-spread-val').textContent = spread;
+            document.getElementById('sb-n-val').textContent = n;
+
+            const k = 3;
+            const N = k * n;
+            const df1 = k - 1;
+            const df2 = N - k;
+
+            const mst = roundTo(n * (gap * gap) / 2, 2);
+            const mse = roundTo(Math.max(0.25, (spread * spread) / 3), 2);
+            const fStat = roundTo(mst / mse, 2);
+            const fCrit = getFCritical(alpha, df1, df2);
+            const reject = fStat > fCrit;
+
+            document.getElementById('sandbox-readout').innerHTML = `
+                <div><div class="text-[11px] text-slate-400">MST (df1=${df1})</div><div class="text-cyan-300 font-bold">${mst.toFixed(2)}</div></div>
+                <div><div class="text-[11px] text-slate-400">MSE (df2=${df2})</div><div class="text-amber-300 font-bold">${mse.toFixed(2)}</div></div>
+                <div><div class="text-[11px] text-slate-400">Test F</div><div class="text-white font-bold">${fStat.toFixed(2)}</div></div>
+                <div><div class="text-[11px] text-slate-400">F crit (α=${alpha})</div><div class="text-emerald-300 font-bold">${fCrit.toFixed(2)}</div></div>
+            `;
+
+            const verdictEl = document.getElementById('sandbox-verdict');
+            if (reject) {
+                verdictEl.className = 'p-4 rounded-xl border bg-rose-500/15 border-rose-500/40 text-rose-200 text-sm font-semibold';
+                verdictEl.innerHTML = `Reject $H_0$ at $\\alpha = ${alpha}$ because $F = ${fStat.toFixed(2)} > F_{\\text{crit}} = ${fCrit.toFixed(2)}$.`;
+            } else {
+                verdictEl.className = 'p-4 rounded-xl border bg-emerald-500/15 border-emerald-500/40 text-emerald-200 text-sm font-semibold';
+                verdictEl.innerHTML = `Do Not Reject $H_0$ at $\\alpha = ${alpha}$ because $F = ${fStat.toFixed(2)} \\le F_{\\text{crit}} = ${fCrit.toFixed(2)}$.`;
+            }
+            renderMath(document.getElementById('sandbox-view'));
+        }
+
+        // =========================================================
+        // F-DISTRIBUTION TABLE & FORMULA MODALS
+        // =========================================================
+        function openFTableModal(alpha = 0.05) {
+            state.activeFTableAlpha = alpha;
+            const modal = document.getElementById('ftable-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            switchFTableTab(alpha);
+        }
+
+        function closeFTableModal() {
+            const modal = document.getElementById('ftable-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        function switchFTableTab(alpha) {
+            state.activeFTableAlpha = alpha;
+            const tab05 = document.getElementById('ftable-tab-05');
+            const tab01 = document.getElementById('ftable-tab-01');
+            const desc = document.getElementById('ftable-desc');
+
+            if (alpha === 0.01) {
+                tab01.className = 'px-4 py-1.5 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950 cursor-pointer';
+                tab05.className = 'px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer';
+                desc.textContent = 'Showing right-tail critical values for α = 0.01. Click a cell to pick F crit.';
+            } else {
+                tab05.className = 'px-4 py-1.5 rounded-lg text-xs font-bold bg-cyan-500 text-slate-950 cursor-pointer';
+                tab01.className = 'px-4 py-1.5 rounded-lg text-xs font-bold bg-slate-800 text-slate-300 border border-slate-700 cursor-pointer';
+                desc.textContent = 'Showing right-tail critical values for α = 0.05. Click a cell to pick F crit.';
+            }
+
+            renderFTable(alpha);
+        }
+
+        function renderFTable(alpha) {
+            const container = document.getElementById('ftable-container');
+            const tableData = F_TABLES[alpha] || F_TABLES[0.05];
+
+            let html = '<table class="ftable-grid w-full bg-slate-950 text-slate-200">';
+            html += '<thead><tr class="bg-slate-900"><th class="text-cyan-300">df₂ \\ df₁</th>';
+            F_DF1_COLS.forEach(col => {
+                const isColMatch = state.highlightDf1 === col;
+                html += `<th class="${isColMatch ? 'bg-amber-400/25 text-amber-200' : 'text-amber-300'}">${col}</th>`;
+            });
+            html += '</tr></thead><tbody>';
+
+            F_DF2_ROWS.forEach(rowKey => {
+                const rowVals = tableData[rowKey];
+                const isRowMatch = state.highlightDf2 === rowKey;
+                html += `<tr><th class="${isRowMatch ? 'bg-cyan-400/25 text-cyan-200' : 'bg-slate-900 text-cyan-300'}">${rowKey}</th>`;
+                rowVals.forEach((val, idx) => {
+                    const colVal = F_DF1_COLS[idx];
+                    const isTarget = isRowMatch && state.highlightDf1 === colVal;
+                    html += `<td><button type="button" onclick="selectFCritCell(${val})" class="ftable-cell-btn w-full py-0.5 rounded ${isTarget ? 'ring-1 ring-amber-300 text-amber-200 font-bold' : ''}">${val.toFixed(2)}</button></td>`;
+                });
+                html += '</tr>';
+            });
+
+            html += '</tbody></table>';
+            container.innerHTML = html;
+        }
+
+        function openFormulaModal() {
+            const modal = document.getElementById('formula-modal');
+            modal.classList.remove('hidden');
+            modal.classList.add('flex');
+            renderMath(modal);
+        }
+
+        function closeFormulaModal() {
+            const modal = document.getElementById('formula-modal');
+            modal.classList.add('hidden');
+            modal.classList.remove('flex');
+        }
+
+        // =========================================================
+        // INITIALIZE ON LOAD
+        // =========================================================
+        function initApp() {
+            generateAllCases();
+            loadCase(0);
+            renderMath(document.body);
+        }
+
+        if (document.readyState === 'loading') {
+            document.addEventListener('DOMContentLoaded', initApp);
+        } else {
+            initApp();
+        }
+    </script>
+</body>
+</html>
